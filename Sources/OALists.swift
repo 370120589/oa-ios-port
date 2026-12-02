@@ -174,6 +174,7 @@ struct MailListView: View {
                 List(items) { item in
                     NavigationLink {
                         MailDetailView(mailID: item.id,
+                                       attachID: item.attachID,
                                        title: item.title,
                                        sender: item.who,
                                        date: OADate.shortDay(item.date),

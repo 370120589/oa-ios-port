@@ -4,6 +4,7 @@ import Foundation
 // MARK: - 邮件详情
 struct MailDetailView: View {
     let mailID: String
+    let attachID: String
     let title: String
     let sender: String
     let date: String
@@ -58,6 +59,23 @@ struct MailDetailView: View {
                             }
                         }
                         .background(Color.white, in: RoundedRectangle(cornerRadius: 8))
+                    }
+
+                    if atts.isEmpty && fjCount > 0 {
+                        Button {
+                            Task { await loadAttachments() }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "paperclip").foregroundStyle(OATheme.blue)
+                                Text("附件 \(fjCount) 个，点击重新加载")
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(OATheme.blue)
+                                Spacer()
+                            }
+                            .padding(12)
+                            .background(Color.white, in: RoundedRectangle(cornerRadius: 8))
+                        }
+                        .buttonStyle(.plain)
                     }
 
                     if let error {
@@ -142,8 +160,13 @@ struct MailDetailView: View {
     }
 
     private func loadAttachments() async {
-        do { atts = try await OAService.mailAttachments(mailID: mailID) }
-        catch { self.error = error.localizedDescription }
+        do {
+            var list = try await OAService.mailAttachments(mailID: attachID.isEmpty ? mailID : attachID)
+            if list.isEmpty && !attachID.isEmpty && attachID != mailID {
+                list = try await OAService.mailAttachments(mailID: mailID)
+            }
+            atts = list
+        } catch { self.error = error.localizedDescription }
     }
 
     private func download(_ att: OAAttachment) async {

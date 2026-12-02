@@ -47,6 +47,7 @@ struct MailItem: Identifiable {
     let fjCount: Int
     var account: String = ""
     var body: String = ""
+    var attachID: String = ""
 }
 
 struct ContactItem: Identifiable {
@@ -149,7 +150,8 @@ enum OAService {
                     date: str($0, ["Sdate"]),
                     fjCount: int($0, "FjCount"),
                     account: str($0, ["Sacc"]),
-                    body: str($0, ["Text"])
+                    body: str($0, ["Text"]),
+                    attachID: str($0, ["ID"])
                 )
             }
         default:
@@ -198,7 +200,8 @@ enum OAService {
                     date: str($0, ["Sdate"]).isEmpty ? str($0, ["Sdate"]) : str($0, ["Sdate"]),
                     fjCount: int($0, "FjCount"),
                     account: str($0, ["Sacc"]).isEmpty ? str($0, ["Racc"]) : str($0, ["Sacc"]),
-                    body: str($0, ["Text"])
+                    body: str($0, ["Text"]),
+                    attachID: str($0, ["Sendid"]).isEmpty ? str($0, ["ID"]) : str($0, ["Sendid"])
                 )
             }
         }
