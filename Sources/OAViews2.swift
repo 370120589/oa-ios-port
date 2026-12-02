@@ -360,7 +360,7 @@ struct DiaryView: View {
 }
 
 // MARK: - 邮件联系人 / 邮件组
-enum MailContactKind { case contact, group }
+enum MailContactKind: Equatable { case contact, group }
 
 struct MailContactListView: View {
     let kind: MailContactKind
