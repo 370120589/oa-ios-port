@@ -205,9 +205,18 @@ struct SettingsView: View {
                 }
                 Section("登录接口") {
                     TextField("方法名", text: $action).font(.footnote.monospaced())
-                    Text("服务端当前对该方法返回「无权限访问」，需补齐应用鉴权后才能登录。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                }
+                Section("网络诊断") {
+                    Text("ATS 允许 HTTP：\(atsAllowsHTTP ? "是" : "否")")
+                        .foregroundStyle(atsAllowsHTTP ? Color.green : Color.red)
+                    Text("运行包：\(Bundle.main.bundleIdentifier ?? "?") / v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")")
+                        .font(.footnote.monospaced())
+                    Button(diagText == nil ? "测试服务器连通" : "重新测试") {
+                        Task { await probe() }
+                    }
+                    if let diagText {
+                        Text(diagText).font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
             }
             .navigationTitle("服务器设置")
@@ -217,6 +226,32 @@ struct SettingsView: View {
                     Button("完成") { dismiss() }
                 }
             }
+        }
+    }
+
+    @State private var diagText: String?
+
+    private var atsAllowsHTTP: Bool {
+        guard let ats = Bundle.main.infoDictionary?["NSAppTransportSecurity"] as? [String: Any],
+              let v = ats["NSAllowsArbitraryLoads"] else { return false }
+        return (v as? Bool) ?? (v as? String == "YES")
+    }
+
+    private func probe() async {
+        diagText = "测试中…"
+        do {
+            let r = try await SoapClient.shared.call(
+                service: "MainService",
+                action: "TestService",
+                args: [
+                    ("ACCOUNT", LocalServer.appAccount),
+                    ("PASSWORD", LocalServer.appPassword)
+                ],
+                baseURL: currentURL
+            )
+            diagText = "HTTP \(r.statusCode)｜\(r.raw.prefix(160))"
+        } catch {
+            diagText = "错误：\(error.localizedDescription)"
         }
     }
 }
