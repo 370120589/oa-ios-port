@@ -22,17 +22,20 @@ struct LoginView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [Color(red: 0.10, green: 0.28, blue: 0.55),
-                         Color(red: 0.18, green: 0.45, blue: 0.72)],
-                startPoint: .top, endPoint: .bottom
-            )
-            .ignoresSafeArea()
+            Image("LoginBg")
+                .resizable()
+                .scaledToFill()
+                .ignoresSafeArea()
 
             VStack(spacing: 0) {
                 Spacer(minLength: 40)
 
                 VStack(spacing: 10) {
+                    Image("LoginLogo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 92)
+                        .padding(.bottom, 6)
                     Text(AppConfig.tenant)
                         .font(.footnote)
                         .foregroundStyle(.white.opacity(0.85))
@@ -44,9 +47,10 @@ struct LoginView: View {
 
                 VStack(spacing: 0) {
                     HStack(spacing: 10) {
-                        Image(systemName: "person")
-                            .foregroundStyle(.secondary)
-                            .frame(width: 20)
+                        Image("LoginUser")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 22, height: 22)
                         TextField("请输入用户名", text: $username)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -57,15 +61,17 @@ struct LoginView: View {
                     Divider().padding(.leading, 48)
 
                     HStack(spacing: 10) {
-                        Image(systemName: "lock")
-                            .foregroundStyle(.secondary)
-                            .frame(width: 20)
+                        Image("LoginLock")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 22, height: 22)
                         SecureField("请输入密码", text: $password)
                     }
                     .padding(.horizontal, 18)
                     .frame(height: 52)
                 }
                 .background(Color.white.opacity(0.96), in: RoundedRectangle(cornerRadius: 12))
+                .foregroundStyle(.black)
                 .padding(.horizontal, 28)
 
                 HStack {
@@ -107,13 +113,20 @@ struct LoginView: View {
 
                 Spacer()
 
-                Button {
-                    showSettings = true
-                } label: {
-                    Label("服务器设置", systemImage: "gearshape")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.7))
+                HStack {
+                    Text("版本号：\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.6")")
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.55))
+                    Spacer()
+                    Button {
+                        showSettings = true
+                    } label: {
+                        Label("设置", systemImage: "gearshape")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.75))
+                    }
                 }
+                .padding(.horizontal, 24)
                 .padding(.bottom, 18)
             }
         }
