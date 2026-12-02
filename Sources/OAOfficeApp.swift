@@ -14,7 +14,7 @@ struct RootView: View {
 
     var body: some View {
         if hasLoggedIn {
-            HomeView()
+            MainTabView()
         } else {
             LoginView()
         }

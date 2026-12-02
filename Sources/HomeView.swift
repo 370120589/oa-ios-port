@@ -1,8 +1,6 @@
 import SwiftUI
 
 struct HomeView: View {
-    @AppStorage("hasLoggedIn") private var hasLoggedIn = false
-
     @State private var counts: [String: Int] = [:]
     @State private var todos: [TodoItem] = []
     @State private var loading = false
@@ -17,87 +15,165 @@ struct HomeView: View {
     private var s: UserSession { SessionStore.current }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(s.userName.isEmpty ? "未登录" : s.userName)
-                            .font(.title3.weight(.semibold))
-                        Text(s.orgName)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 4)
-                }
+        VStack(spacing: 0) {
+            OANavBar(title: "移动办公平台")
 
-                Section("待办统计") {
-                    if counts.isEmpty {
-                        Text(loading ? "加载中…" : "暂无数据")
+            ScrollView {
+                VStack(spacing: 0) {
+                    grid
+                        .padding(.top, 16)
+                        .padding(.bottom, 18)
+                        .background(Color.white)
+
+                    pendingSection
+                        .padding(.top, 10)
+
+                    dutyRow
+                        .padding(.top, 10)
+
+                    if let errorText {
+                        Text(errorText)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(countKeys, id: \.0) { item in
-                            HStack {
-                                Text(item.1)
-                                Spacer()
-                                Text("\(counts[item.0] ?? 0)")
-                                    .font(.body.monospacedDigit())
-                                    .foregroundStyle((counts[item.0] ?? 0) > 0 ? Color.red : Color.secondary)
-                            }
-                        }
+                            .foregroundStyle(.red)
+                            .padding(12)
+                    }
+
+                    Spacer(minLength: 30)
+                }
+            }
+            .background(OATheme.pageBG)
+        }
+        .toolbarHiddenCompat()
+        .task { await load() }
+    }
+
+    // MARK: - 首页九宫格
+    struct Entry: Identifiable {
+        let id = UUID()
+        let title: String
+        let icon: String
+    }
+
+    private let entries: [Entry] = [
+        Entry(title: "未阅收文", icon: "home_wysw_two"),
+        Entry(title: "未阅发文", icon: "home_wyfw_two"),
+        Entry(title: "文件审批", icon: "home_wjsp_two"),
+        Entry(title: "通知通告", icon: "home_tztg_two"),
+        Entry(title: "外出管理", icon: "home_wcsp_two"),
+        Entry(title: "备  忘  录", icon: "home_bwl_two"),
+        Entry(title: "个人日记", icon: "jgrj_01"),
+        Entry(title: "编辑排版", icon: "bjpb_01")
+    ]
+
+    private var grid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 18) {
+            ForEach(entries) { item in
+                NavigationLink {
+                    ModulePlaceholderView(title: item.title, icon: item.icon)
+                } label: {
+                    VStack(spacing: 8) {
+                        Image(item.icon)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 52, height: 52)
+                        Text(item.title)
+                            .font(.system(size: 14))
+                            .foregroundStyle(OATheme.text)
+                            .lineLimit(1)
                     }
                 }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+    }
 
-                Section("待办事项") {
-                    if todos.isEmpty {
-                        Text(loading ? "加载中…" : "暂无待办")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(todos) { item in
+    // MARK: - 待办事项
+    private var pendingSection: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image("sy_dbsx_two")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 26, height: 26)
+                Text("待办事项")
+                    .font(.system(size: 18, weight: .semibold))
+                Spacer()
+                if loading { ProgressView().scaleEffect(0.8) }
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 52)
+            .background(Color.white)
+
+            Divider()
+
+            if todos.isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: "doc.text")
+                        .foregroundStyle(Color(red: 0.93, green: 0.33, blue: 0.38))
+                    Text("目前您没有待办事项")
+                        .font(.system(size: 16))
+                        .foregroundStyle(OATheme.text)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 56)
+                .background(Color.white)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(todos) { item in
+                        HStack(alignment: .top, spacing: 10) {
+                            Circle().fill(OATheme.blue.opacity(0.7)).frame(width: 6, height: 6).padding(.top, 7)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(item.title)
+                                Text(item.title).font(.system(size: 16))
                                 if !item.sub.isEmpty {
-                                    Text(item.sub).font(.caption).foregroundStyle(.secondary)
+                                    Text(item.sub).font(.caption).foregroundStyle(OATheme.subText)
                                 }
                             }
-                            .padding(.vertical, 2)
+                            Spacer()
                         }
-                    }
-                }
-
-                if let errorText {
-                    Section {
-                        Text(errorText).font(.footnote).foregroundStyle(.red)
-                    }
-                }
-            }
-            .navigationTitle("移动办公")
-            .refreshable { await load() }
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("退出") {
-                        SessionStore.clear()
-                        hasLoggedIn = false
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                        .background(Color.white)
+                        Divider().padding(.leading, 30)
                     }
                 }
             }
-            .task { await load() }
         }
     }
 
-    private var countKeys: [(String, String)] {
-        [
-            ("wyswCount", "未阅收文"),
-            ("wyfwCount", "未阅发文"),
-            ("gwspCount", "公文审批"),
-            ("ccspCount", "出差审批"),
-            ("wcspCount", "外出审批"),
-            ("yjbbCount", "应急报表"),
-            ("bjpbCount", "报警通报")
-        ]
+    // MARK: - 值班详情
+    private var dutyRow: some View {
+        NavigationLink {
+            ModulePlaceholderView(title: "值班详情", icon: "zbpb_two")
+        } label: {
+            HStack(spacing: 10) {
+                Image("zbpb_two")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 26, height: 26)
+                Text(Self.dutyTitle())
+                    .font(.system(size: 17))
+                    .foregroundStyle(OATheme.text)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color(white: 0.72))
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 54)
+            .background(Color.white)
+        }
+        .buttonStyle(.plain)
     }
 
+    private static func dutyTitle() -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.dateFormat = "yyyy-MM-dd EEEE"
+        return "今日(\(f.string(from: Date())))值班详情"
+    }
+
+    // MARK: - 数据
     private func load() async {
         loading = true
         defer { loading = false }
@@ -145,5 +221,37 @@ struct HomeView: View {
         } catch {
             errorText = error.localizedDescription
         }
+    }
+}
+
+/// 功能占位页：结构与原版一致，具体业务接口待补
+struct ModulePlaceholderView: View {
+    let title: String
+    let icon: String
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(icon)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 72, height: 72)
+            Text(title).font(.title3)
+            Text("该模块界面已按原版结构接入，业务数据接口尚未抓取。")
+                .font(.footnote)
+                .foregroundStyle(OATheme.subText)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 40)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(OATheme.pageBG)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func toolbarHiddenCompat() -> some View {
+        self.toolbar(.hidden, for: .navigationBar)
     }
 }
