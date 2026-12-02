@@ -5,6 +5,7 @@ struct LoginView: View {
     @AppStorage("serverIndex") private var serverIndex = 0
     @AppStorage("username") private var username = ""
     @AppStorage("loginAction") private var loginAction = "Login"
+    @AppStorage("customBaseURL") private var customBaseURL = ""
 
     @State private var password = ""
     @State private var probeMessage = ""
@@ -12,8 +13,10 @@ struct LoginView: View {
     @State private var showAlert = false
     @State private var alertText = ""
 
-    private var server: ServerConfig {
-        AppConfig.servers[min(serverIndex, AppConfig.servers.count - 1)]
+    private var baseURL: String {
+        let custom = customBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !custom.isEmpty { return custom }
+        return AppConfig.servers[min(serverIndex, AppConfig.servers.count - 1)].baseURL
     }
 
     var body: some View {
@@ -35,7 +38,12 @@ struct LoginView: View {
                             Text(AppConfig.servers[i].name).tag(i)
                         }
                     }
-                    Text(server.baseURL)
+                    TextField("自定义地址（留空用上面的线路）", text: $customBaseURL)
+                        .font(.footnote.monospaced())
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                    Text(baseURL)
                         .font(.footnote.monospaced())
                         .foregroundStyle(.secondary)
                 }
@@ -86,7 +94,7 @@ struct LoginView: View {
         do {
             let r = try await SoapClient.shared.call(
                 service: "MainService",
-                baseURL: server.baseURL
+                baseURL: baseURL
             )
             probeMessage = "连通 · HTTP \(r.statusCode) · \(r.summary)"
         } catch {
@@ -102,7 +110,7 @@ struct LoginView: View {
                 service: "MainService",
                 action: loginAction,
                 params: ["userName": username, "passWord": password],
-                baseURL: server.baseURL
+                baseURL: baseURL
             )
             if let j = r.json, (j["ResultState"] as? Bool) == true {
                 hasLoggedIn = true
@@ -116,3 +124,4 @@ struct LoginView: View {
         }
     }
 }
+

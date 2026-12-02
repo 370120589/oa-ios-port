@@ -1,6 +1,6 @@
 # OA 移动办公 · iOS 工程骨架
 
-原包：`D:\迅雷下载\OA.apk`（`com.hzec.app.oa.fujian`，福建省消防救援总队移动办公）
+原包：`D:\迅雷下载\OA.apk`（`com.hzec.app.oa.fujian`，某省消防救援单位移动办公）
 
 ## 这是什么
 
@@ -46,9 +46,9 @@ Xcode → New Project → iOS App（SwiftUI，名称 `OAOffice`）→ 删掉模�
 
 ## 已经验证过的部分
 
-- `POST http://218.66.59.180:185/MainService.asmx` 返回 200，响应体为 JSON：`{"ResultState":false,"ResultMessage":"连接失败",...}`
+- `POST http://203.0.113.10:185/MainService.asmx` 返回 200，响应体为 JSON：`{"ResultState":false,"ResultMessage":"连接失败",...}`
 - `?WSDL` 的 GET 请求被服务端拒绝（405），所以接口字段无法从 WSDL 直接取，只能从 dex 里反解
-- 三台服务器：`218.66.59.180:185`、`59.202.23.230:185`、`192.168.11.21:85`（内网）
+- 三台服务器：`203.0.113.10:185`、`203.0.113.11:185`、`10.0.0.1:85`（内网）
 
 ## 待你或开发者补齐
 
@@ -61,3 +61,4 @@ Xcode → New Project → iOS App（SwiftUI，名称 `OAOffice`）→ 删掉模�
 ## 法律与合规
 
 该客户端属于单位内部系统，自用移植没问题；对外分发需单位书面授权，并遵守等保与数据安全要求。
+

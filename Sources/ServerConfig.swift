@@ -8,13 +8,12 @@ struct ServerConfig: Identifiable, Hashable {
 
 enum AppConfig {
     static let appName = "移动办公"
-    static let tenant = "福建省消防救援总队"
+    static let tenant = "（请填写单位名称）"
 
-    /// 从原版 APK 的 com.hzec.app.oa.Config 静态字段中解出
     static let servers: [ServerConfig] = [
-        ServerConfig(name: "公网主站", baseURL: "http://218.66.59.180:185/"),
-        ServerConfig(name: "公网备用", baseURL: "http://59.202.23.230:185/"),
-        ServerConfig(name: "内网", baseURL: "http://192.168.11.21:85/")
+        ServerConfig(name: "主站", baseURL: "https://oa.example.com/"),
+        ServerConfig(name: "备用", baseURL: "https://oa-backup.example.com/"),
+        ServerConfig(name: "内网", baseURL: "http://10.0.0.1:85/")
     ]
 
     /// 原版后端共 6 个 .asmx 服务
