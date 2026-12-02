@@ -11,6 +11,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Inject server url
+        run: |
+          cat > Sources/LocalServer.swift <<'SWIFT'
+          import Foundation
+          enum LocalServer { static let defaultBaseURL = "${{ secrets.OA_SERVER_URL }}" }
+          SWIFT
+          test -s Sources/LocalServer.swift && echo "injected"
+
       - name: Install XcodeGen
         run: brew install xcodegen
 

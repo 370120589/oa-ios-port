@@ -6,12 +6,13 @@ struct LoginView: View {
     @AppStorage("username") private var username = ""
     @AppStorage("loginAction") private var loginAction = "Login"
     @AppStorage("customBaseURL") private var customBaseURL = ""
+    @AppStorage("autoLogin") private var autoLogin = true
 
     @State private var password = ""
-    @State private var probeMessage = ""
     @State private var isBusy = false
     @State private var showAlert = false
     @State private var alertText = ""
+    @State private var showSettings = false
 
     private var baseURL: String {
         let custom = customBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -20,91 +21,122 @@ struct LoginView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("单位") {
-                    Text(AppConfig.tenant)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    TextField("登录账号", text: $username)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    SecureField("登录密码", text: $password)
-                }
+        ZStack {
+            LinearGradient(
+                colors: [Color(red: 0.10, green: 0.28, blue: 0.55),
+                         Color(red: 0.18, green: 0.45, blue: 0.72)],
+                startPoint: .top, endPoint: .bottom
+            )
+            .ignoresSafeArea()
 
-                Section("服务器") {
-                    Picker("线路", selection: $serverIndex) {
-                        ForEach(0..<AppConfig.servers.count, id: \.self) { i in
-                            Text(AppConfig.servers[i].name).tag(i)
+            VStack(spacing: 0) {
+                Spacer(minLength: 40)
+
+                VStack(spacing: 10) {
+                    Text(AppConfig.tenant)
+                        .font(.footnote)
+                        .foregroundStyle(.white.opacity(0.85))
+                    Text(AppConfig.appName)
+                        .font(.system(size: 30, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                .padding(.bottom, 46)
+
+                VStack(spacing: 0) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "person")
+                            .foregroundStyle(.secondary)
+                            .frame(width: 20)
+                        TextField("请输入用户名", text: $username)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
+                    .padding(.horizontal, 18)
+                    .frame(height: 52)
+
+                    Divider().padding(.leading, 48)
+
+                    HStack(spacing: 10) {
+                        Image(systemName: "lock")
+                            .foregroundStyle(.secondary)
+                            .frame(width: 20)
+                        SecureField("请输入密码", text: $password)
+                    }
+                    .padding(.horizontal, 18)
+                    .frame(height: 52)
+                }
+                .background(Color.white.opacity(0.96), in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, 28)
+
+                HStack {
+                    Button {
+                        autoLogin.toggle()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: autoLogin ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(autoLogin ? Color.white : Color.white.opacity(0.6))
+                            Text("下次自动登录")
+                                .font(.footnote)
+                                .foregroundStyle(.white.opacity(0.9))
                         }
                     }
-                    TextField("自定义地址（留空用上面的线路）", text: $customBaseURL)
-                        .font(.footnote.monospaced())
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                    Text(baseURL)
-                        .font(.footnote.monospaced())
-                        .foregroundStyle(.secondary)
+                    .buttonStyle(.plain)
+                    Spacer()
                 }
+                .padding(.horizontal, 34)
+                .padding(.top, 14)
 
-                Section("接口") {
-                    TextField("登录方法名", text: $loginAction)
-                        .font(.footnote.monospaced())
-                    if !probeMessage.isEmpty {
-                        Text(probeMessage)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                Button {
+                    Task { await login() }
+                } label: {
+                    Group {
+                        if isBusy {
+                            ProgressView().tint(.white)
+                        } else {
+                            Text("登录").font(.headline)
+                        }
                     }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 50)
                 }
+                .background(Color(red: 0.12, green: 0.55, blue: 0.95), in: RoundedRectangle(cornerRadius: 25))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 28)
+                .padding(.top, 26)
+                .disabled(isBusy)
 
-                Section {
-                    Button {
-                        Task { await probe() }
-                    } label: {
-                        Label("检测服务器连通性", systemImage: "antenna.radiowaves.left.and.right")
-                    }
-                    .disabled(isBusy)
+                Spacer()
 
-                    Button {
-                        Task { await login() }
-                    } label: {
-                        Label("登录", systemImage: "arrow.right.to.line")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .disabled(isBusy || username.isEmpty || password.isEmpty)
+                Button {
+                    showSettings = true
+                } label: {
+                    Label("服务器设置", systemImage: "gearshape")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.7))
                 }
-
-                if isBusy {
-                    Section { ProgressView() }
-                }
-            }
-            .navigationTitle(AppConfig.appName)
-            .alert("提示", isPresented: $showAlert) {
-                Button("好", role: .cancel) { }
-            } message: {
-                Text(alertText)
+                .padding(.bottom, 18)
             }
         }
-    }
-
-    private func probe() async {
-        isBusy = true
-        defer { isBusy = false }
-        do {
-            let r = try await SoapClient.shared.call(
-                service: "MainService",
-                baseURL: baseURL
-            )
-            probeMessage = "连通 · HTTP \(r.statusCode) · \(r.summary)"
-        } catch {
-            probeMessage = "不可达 · \(error.localizedDescription)"
+        .alert("提示", isPresented: $showAlert) {
+            Button("好", role: .cancel) { }
+        } message: {
+            Text(alertText)
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsView(serverIndex: $serverIndex, customBaseURL: $customBaseURL, action: $loginAction, currentURL: baseURL)
         }
     }
 
     private func login() async {
         isBusy = true
         defer { isBusy = false }
+
+        guard !username.isEmpty, !password.isEmpty else {
+            alertText = "请输入用户名和密码"
+            showAlert = true
+            return
+        }
+
         do {
             let r = try await SoapClient.shared.call(
                 service: "MainService",
@@ -115,7 +147,7 @@ struct LoginView: View {
             if let j = r.json, (j["ResultState"] as? Bool) == true {
                 hasLoggedIn = true
             } else {
-                alertText = "登录返回：\(r.summary)\n\n原版登录报文需按接口清单校准字段名。"
+                alertText = "登录失败：\(r.summary)"
                 showAlert = true
             }
         } catch {
@@ -125,4 +157,46 @@ struct LoginView: View {
     }
 }
 
+struct SettingsView: View {
+    @Binding var serverIndex: Int
+    @Binding var customBaseURL: String
+    @Binding var action: String
+    let currentURL: String
 
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("线路") {
+                    Picker("线路", selection: $serverIndex) {
+                        ForEach(0..<AppConfig.servers.count, id: \.self) { i in
+                            Text(AppConfig.servers[i].name).tag(i)
+                        }
+                    }
+                    TextField("自定义地址", text: $customBaseURL)
+                        .font(.footnote.monospaced())
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                }
+                Section("当前地址") {
+                    Text(currentURL).font(.footnote.monospaced()).foregroundStyle(.secondary)
+                }
+                Section("登录接口") {
+                    TextField("方法名", text: $action).font(.footnote.monospaced())
+                    Text("服务端当前对该方法返回「无权限访问」，需补齐应用鉴权后才能登录。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("服务器设置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+    }
+}

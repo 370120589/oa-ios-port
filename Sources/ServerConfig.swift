@@ -7,16 +7,20 @@ struct ServerConfig: Identifiable, Hashable {
 }
 
 enum AppConfig {
-    static let appName = "移动办公"
-    static let tenant = "（请填写单位名称）"
+    static let appName = "消防移动办公"
+    static let tenant = "应急管理部消防救援局"
 
-    static let servers: [ServerConfig] = [
+    static let fallbackServers: [ServerConfig] = [
         ServerConfig(name: "主站", baseURL: "https://oa.example.com/"),
-        ServerConfig(name: "备用", baseURL: "https://oa-backup.example.com/"),
         ServerConfig(name: "内网", baseURL: "http://10.0.0.1:85/")
     ]
 
-    /// 原版后端共 6 个 .asmx 服务
+    static var servers: [ServerConfig] {
+        LocalServer.defaultBaseURL.isEmpty
+            ? fallbackServers
+            : [ServerConfig(name: "单位服务器", baseURL: LocalServer.defaultBaseURL)]
+    }
+
     static let services = [
         "MainService",
         "GWCLService",
@@ -34,7 +38,6 @@ enum AppConfig {
         let symbol: String
     }
 
-    /// 对应原版 40+ Activity 中的主要业务入口
     static let modules: [Module] = [
         .init(title: "待办事项", subtitle: "DbxxlistActivity", service: "MainService", symbol: "tray.full"),
         .init(title: "公文处理", subtitle: "Gwcl*Activity", service: "GWCLService", symbol: "doc.text"),
@@ -46,4 +49,3 @@ enum AppConfig {
         .init(title: "我的", subtitle: "个人中心", service: "MainService", symbol: "person.crop.circle")
     ]
 }
-
