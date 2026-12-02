@@ -1,39 +1,29 @@
 import Foundation
 
-struct SoapResponse {
+struct SoapReply {
     let statusCode: Int
-    let body: String
+    let raw: String
+    let payload: [String: Any]?
 
-    /// 原版后端虽然挂在 .asmx 上，实际返回 JSON 门面体
-    var json: [String: Any]? {
-        guard let data = body.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else { return nil }
-        return obj
-    }
-
-    var summary: String {
-        if let j = json {
-            let ok = j["ResultState"] as? Bool ?? false
-            let msg = j["ResultMessage"] as? String ?? ""
-            return "\(ok ? "成功" : "失败") · \(msg)"
-        }
-        return "HTTP \(statusCode) · \(body.count) 字节"
-    }
+    var ok: Bool { (payload?["ResultState"] as? Bool) ?? false }
+    var message: String { (payload?["ResultMessage"] as? String) ?? "" }
+    var data: Any? { payload?["ResultData"] }
+    var resultID: String? { payload?["ResultID"] as? String }
 }
 
 enum SoapError: LocalizedError {
-    case invalidBaseURL
+    case badURL
     case transport(String)
 
     var errorDescription: String? {
         switch self {
-        case .invalidBaseURL: return "服务器地址无效"
+        case .badURL: return "服务器地址格式不正确"
         case .transport(let m): return m
         }
     }
 }
 
+/// 复刻原版 ksoap2 的报文形态：SOAP 1.1 + http://tempuri.org/ 命名空间 + JSON 门面返回
 final class SoapClient {
     static let shared = SoapClient()
 
@@ -41,58 +31,62 @@ final class SoapClient {
 
     init() {
         let cfg = URLSessionConfiguration.ephemeral
-        cfg.timeoutIntervalForRequest = 15
-        cfg.timeoutIntervalForResource = 30
-        cfg.httpAdditionalHeaders = ["User-Agent": "OAOffice-iOS/1.0 (com.hzec.app.oa.ios)"]
+        cfg.timeoutIntervalForRequest = 20
+        cfg.timeoutIntervalForResource = 40
+        cfg.httpAdditionalHeaders = ["User-Agent": "ksoap2-android/2.6.0+"]
         session = URLSession(configuration: cfg)
     }
 
-    /// - Parameters:
-    ///   - service: MainService / GWCLService / GRSWWebService / CrglService / ZXYJService / YJBBService
-    ///   - action: SOAP 方法名，留空则发送空 Body 探测连通性
+    /// - Parameter path: 登录后为 "pt/"，登录前留空
     func call(service: String,
-              action: String = "",
-              params: [String: String] = [:],
-              baseURL: String) async throws -> SoapResponse {
+              action: String,
+              args: [(String, String)] = [],
+              baseURL: String,
+              path: String = "") async throws -> SoapReply {
 
         let base = baseURL.hasSuffix("/") ? baseURL : baseURL + "/"
-        guard let url = URL(string: base + service + ".asmx") else {
-            throw SoapError.invalidBaseURL
+        guard let url = URL(string: base + path + service + ".asmx") else {
+            throw SoapError.badURL
         }
 
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
-        req.setValue("text/xml; charset=utf-8", forHTTPHeaderField: "Content-Type")
-        req.setValue("\"http://tempuri.org/\(action)\"", forHTTPHeaderField: "SOAPAction")
-        req.httpBody = Self.envelope(action: action, params: params).data(using: .utf8)
+        req.setValue("text/xml;charset=utf-8", forHTTPHeaderField: "Content-Type")
+        req.setValue("http://tempuri.org/\(action)", forHTTPHeaderField: "SOAPAction")
+        req.httpBody = Self.envelope(action: action, args: args).data(using: .utf8)
 
         do {
             let (data, resp) = try await session.data(for: req)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? -1
             let text = String(data: data, encoding: .utf8) ?? ""
-            return SoapResponse(statusCode: code, body: text)
+            return SoapReply(statusCode: code, raw: text, payload: Self.extractJSON(from: text, action: action))
         } catch {
             throw SoapError.transport(error.localizedDescription)
         }
     }
 
-    static func envelope(action: String, params: [String: String]) -> String {
-        let inner: String
-        if action.isEmpty {
-            inner = ""
-        } else {
-            let args = params.keys.sorted().map { key in
-                "<\(key)>\(escape(params[key] ?? ""))</\(key)>"
-            }.joined()
-            inner = "<\(action) xmlns=\"http://tempuri.org/\">\(args)</\(action)>"
-        }
+    static func envelope(action: String, args: [(String, String)]) -> String {
+        let inner = args.map { name, value in
+            "<\(name) i:type=\"d:string\">\(escape(value))</\(name)>"
+        }.joined()
 
-        return """
-        <?xml version="1.0" encoding="utf-8"?>
-        <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
-        <soap:Body>\(inner)</soap:Body>
-        </soap:Envelope>
-        """
+        return "<v:Envelope xmlns:i=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:d=\"http://www.w3.org/2001/XMLSchema\" xmlns:c=\"http://schemas.xmlsoap.org/soap/encoding/\" xmlns:v=\"http://schemas.xmlsoap.org/soap/envelope/\"><v:Header /><v:Body><\(action) xmlns=\"http://tempuri.org/\" id=\"o0\" c:root=\"1\">\(inner)</\(action)></v:Body></v:Envelope>"
+    }
+
+    static func extractJSON(from xml: String, action: String) -> [String: Any]? {
+        let tag = "\(action)Result"
+        if let start = xml.range(of: "<\(tag)>"), let end = xml.range(of: "</\(tag)>") {
+            let inner = Entities.decode(String(xml[start.upperBound..<end.lowerBound]))
+            if let d = inner.data(using: .utf8),
+               let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+                return o
+            }
+        }
+        if let d = xml.data(using: .utf8),
+           let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+            return o
+        }
+        return nil
     }
 
     static func escape(_ s: String) -> String {
@@ -102,3 +96,12 @@ final class SoapClient {
     }
 }
 
+enum Entities {
+    static func decode(_ s: String) -> String {
+        s.replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&apos;", with: "'")
+            .replacingOccurrences(of: "&amp;", with: "&")
+    }
+}

@@ -138,18 +138,38 @@ struct LoginView: View {
         }
 
         do {
+            let imei = UIDevice.current.identifierForVendor?
+                .uuidString.replacingOccurrences(of: "-", with: "") ?? ""
+            let args: [(String, String)] = [
+                ("Acc", username),
+                ("Pwd", password),
+                ("IMEI", String(imei.prefix(16))),
+                ("Phone", ""),
+                ("Gis", "维度：\n经度："),
+                ("ACCOUNT", LocalServer.appAccount),
+                ("PASSWORD", LocalServer.appPassword)
+            ]
             let r = try await SoapClient.shared.call(
                 service: "MainService",
-                action: loginAction,
-                params: ["userName": username, "passWord": password],
+                action: "Login_GIS",
+                args: args,
                 baseURL: baseURL
             )
-            if let j = r.json, (j["ResultState"] as? Bool) == true {
-                hasLoggedIn = true
-            } else {
-                alertText = "登录失败：\(r.summary)"
+            guard r.ok, let dict = r.data as? [String: Any] else {
+                alertText = "登录失败：\(r.message)"
                 showAlert = true
+                return
             }
+            var s = UserSession()
+            s.userID = dict["UserID"] as? String ?? ""
+            s.zhid = dict["ZHID"] as? String ?? ""
+            s.ssdw = dict["SSDW"] as? String ?? ""
+            s.userName = dict["UserName"] as? String ?? ""
+            s.orgName = dict["JGMC"] as? String ?? ""
+            s.unitCode = dict["BSDWBM"] as? String ?? ""
+            s.baseURL = baseURL
+            SessionStore.current = s
+            hasLoggedIn = true
         } catch {
             alertText = error.localizedDescription
             showAlert = true
@@ -200,3 +220,4 @@ struct SettingsView: View {
         }
     }
 }
+

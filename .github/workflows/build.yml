@@ -11,11 +11,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inject server url
+      - name: Inject config
         run: |
           cat > Sources/LocalServer.swift <<'SWIFT'
           import Foundation
-          enum LocalServer { static let defaultBaseURL = "${{ secrets.OA_SERVER_URL }}" }
+          enum LocalServer {
+              static let defaultBaseURL = "${{ secrets.OA_SERVER_URL }}"
+              static let appAccount = "${{ secrets.OA_APP_ACCOUNT }}"
+              static let appPassword = "${{ secrets.OA_APP_PASSWORD }}"
+          }
           SWIFT
           test -s Sources/LocalServer.swift && echo "injected"
 
