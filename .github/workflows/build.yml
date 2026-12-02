@@ -47,8 +47,12 @@ jobs:
 
       - name: Package Payload
         run: |
+          APP=build/Build/Products/Release-iphoneos/OAOffice.app
+          echo "=== Info.plist 校验 ==="
+          /usr/libexec/PlistBuddy -c "Print :NSAppTransportSecurity" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
           mkdir -p out/Payload
-          cp -R build/Build/Products/Release-iphoneos/OAOffice.app out/Payload/
+          cp -R "$APP" out/Payload/
           cd out && zip -qry ../OAOffice-unsigned.ipa Payload
           cd .. && ls -lh OAOffice-unsigned.ipa
 
