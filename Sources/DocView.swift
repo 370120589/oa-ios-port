@@ -74,7 +74,7 @@ struct ContactView: View {
 
                     ForEach(rows.indices, id: \.self) { index in
                         NavigationLink {
-                            ModulePlaceholderView(title: rows[index].0, icon: rows[index].1)
+                            contactDestination(index)
                         } label: {
                             OARow(icon: IconTile(name: rows[index].1), title: rows[index].0)
                         }
@@ -102,5 +102,14 @@ struct ContactView: View {
             .background(OATheme.pageBG)
         }
         .toolbar(.hidden, for: .navigationBar)
+    }
+
+    @ViewBuilder
+    private func contactDestination(_ index: Int) -> some View {
+        if index <= 1 {
+            ContactListView()
+        } else {
+            ModulePlaceholderView(title: rows[index].0, icon: rows[index].1)
+        }
     }
 }

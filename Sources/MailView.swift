@@ -20,20 +20,20 @@ struct MailView: View {
                         }.buttonStyle(.plain)
                         Divider().padding(.leading, 52)
                         NavigationLink {
-                            ModulePlaceholderView(title: "未阅件", icon: "youjian_n")
+                            MailListView(box: .unread, title: "收件箱(未读)")
                         } label: {
                             OARow(icon: IconTile(name: "youjian_n"), title: "未阅件",
                                   badge: unread > 0 ? "\(unread)" : nil)
                         }.buttonStyle(.plain)
                         Divider().padding(.leading, 52)
                         NavigationLink {
-                            ModulePlaceholderView(title: "收件箱", icon: "youjian_c")
+                            MailListView(box: .inbox, title: "收件箱")
                         } label: {
                             OARow(icon: IconTile(name: "youjian_c"), title: "收件箱")
                         }.buttonStyle(.plain)
                         Divider().padding(.leading, 52)
                         NavigationLink {
-                            ModulePlaceholderView(title: "发件箱", icon: "youjian_y")
+                            MailListView(box: .sent, title: "发件箱")
                         } label: {
                             OARow(icon: IconTile(name: "youjian_y"), title: "发件箱")
                         }.buttonStyle(.plain)

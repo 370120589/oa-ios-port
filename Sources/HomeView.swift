@@ -69,7 +69,7 @@ struct HomeView: View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 18) {
             ForEach(entries) { item in
                 NavigationLink {
-                    ModulePlaceholderView(title: item.title, icon: item.icon)
+                    entryDestination(item)
                 } label: {
                     VStack(spacing: 8) {
                         Image(item.icon)
@@ -86,6 +86,20 @@ struct HomeView: View {
             }
         }
         .padding(.horizontal, 12)
+    }
+
+    @ViewBuilder
+    private func entryDestination(_ item: Entry) -> some View {
+        switch item.title {
+        case "通知通告":
+            NoticeListView()
+        case "备  忘  录":
+            MemoListView()
+        case "文件审批":
+            DocApproveListView()
+        default:
+            ModulePlaceholderView(title: item.title, icon: item.icon)
+        }
     }
 
     // MARK: - 待办事项
@@ -144,7 +158,7 @@ struct HomeView: View {
     // MARK: - 值班详情
     private var dutyRow: some View {
         NavigationLink {
-            ModulePlaceholderView(title: "值班详情", icon: "zbpb_two")
+            DutyView()
         } label: {
             HStack(spacing: 10) {
                 Image("zbpb_two")

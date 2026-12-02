@@ -7,8 +7,8 @@ struct ServerConfig: Identifiable, Hashable {
 }
 
 enum AppConfig {
-    static let appName = "消防移动办公"
-    static let tenant = "应急管理部消防救援局"
+    static let appName = "移动办公"
+    static let tenant = "福建省消防救援总队"
 
     static let fallbackServers: [ServerConfig] = [
         ServerConfig(name: "主站", baseURL: "https://oa.example.com/"),

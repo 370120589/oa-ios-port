@@ -88,6 +88,9 @@ struct LoginView: View {
                     }
                     .buttonStyle(.plain)
                     Spacer()
+                    Text("帮助手册")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.8))
                 }
                 .padding(.horizontal, 34)
                 .padding(.top, 14)
