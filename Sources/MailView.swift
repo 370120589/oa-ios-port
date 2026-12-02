@@ -20,7 +20,7 @@ struct MailView: View {
                         }.buttonStyle(.plain)
                         Divider().padding(.leading, 52)
                         NavigationLink {
-                            MailListView(box: .unread, title: "收件箱(未读)")
+                            MailListView(box: .unread, title: "未阅件")
                         } label: {
                             OARow(icon: IconTile(name: "youjian_n"), title: "未阅件",
                                   badge: unread > 0 ? "\(unread)" : nil)
