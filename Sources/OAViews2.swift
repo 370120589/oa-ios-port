@@ -7,7 +7,7 @@ struct MailDetailView: View {
     let title: String
     let sender: String
     let date: String
-    let body: String
+    let content: String
     let fjCount: Int
 
     @State private var atts: [OAAttachment] = []
@@ -43,7 +43,7 @@ struct MailDetailView: View {
 
                     Divider()
 
-                    Text(body.isEmpty ? "（无正文）" : body)
+                    Text(content.isEmpty ? "（无正文）" : content)
                         .font(.system(size: 16))
                         .foregroundStyle(OATheme.text)
                         .fixedSize(horizontal: false, vertical: true)
@@ -77,7 +77,7 @@ struct MailDetailView: View {
                 .buttonStyle(.plain)
                 Spacer()
                 NavigationLink {
-                    ComposeMailView(initialTo: "", initialSubject: title.hasPrefix("Fw:") ? title : "Fw: \(title)", initialBody: body)
+                    ComposeMailView(initialTo: "", initialSubject: title.hasPrefix("Fw:") ? title : "Fw: \(title)", initialBody: content)
                 } label: {
                     bottomItem("转发")
                 }

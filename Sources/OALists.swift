@@ -177,7 +177,7 @@ struct MailListView: View {
                                        title: item.title,
                                        sender: item.who,
                                        date: OADate.shortDay(item.date),
-                                       body: item.body,
+                                       content: item.body,
                                        fjCount: item.fjCount)
                     } label: {
                         VStack(alignment: .leading, spacing: 6) {
