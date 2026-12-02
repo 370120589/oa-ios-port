@@ -1,0 +1,49 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: OA-iOS-Port
+        run: xcodegen generate
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build (no signing)
+        working-directory: OA-iOS-Port
+        run: |
+          xcodebuild \
+            -project OAOffice.xcodeproj \
+            -scheme OAOffice \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package Payload
+        working-directory: OA-iOS-Port
+        run: |
+          mkdir -p out/Payload
+          cp -R build/Build/Products/Release-iphoneos/OAOffice.app out/Payload/
+          cd out && zip -qry ../OAOffice-unsigned.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: OAOffice-unsigned
+          path: OA-iOS-Port/OAOffice-unsigned.ipa
