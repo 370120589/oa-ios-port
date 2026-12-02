@@ -46,3 +46,4 @@ enum AppConfig {
         .init(title: "我的", subtitle: "个人中心", service: "MainService", symbol: "person.crop.circle")
     ]
 }
+

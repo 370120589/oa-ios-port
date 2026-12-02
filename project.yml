@@ -3,7 +3,7 @@ options:
   bundleIdPrefix: com.hzec.oa
   createIntermediateGroups: true
   deploymentTarget:
-    iOS: "15.0"
+    iOS: "16.0"
   xcodeVersion: "15.0"
 
 settings:
@@ -30,3 +30,4 @@ targets:
         DEVELOPMENT_TEAM: ""
     info:
       path: Info.plist
+

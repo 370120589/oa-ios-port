@@ -53,7 +53,7 @@ struct BusinessListView: View {
         .navigationTitle(module.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .navigationBarTrailing) {
                 Button { Task { await load(next: false) } } label: {
                     Image(systemName: "arrow.clockwise")
                 }
@@ -121,3 +121,4 @@ struct EmptyHint: View {
         }
     }
 }
+

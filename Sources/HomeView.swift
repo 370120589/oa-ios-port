@@ -37,10 +37,10 @@ struct HomeView: View {
             }
             .navigationTitle(AppConfig.appName)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("退出") { hasLoggedIn = false }
                 }
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Text(username.isEmpty ? "未登录" : username)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -101,3 +101,4 @@ struct ModuleView: View {
         }
     }
 }
+
