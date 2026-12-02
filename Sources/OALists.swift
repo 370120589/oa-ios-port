@@ -69,6 +69,10 @@ struct NoticeListView: View {
 struct NoticeDetailView: View {
     let item: NoticeItem
 
+    @State private var atts: [OAAttachment] = []
+    @State private var files: [String: URL] = [:]
+    @State private var busy: String?
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -83,15 +87,60 @@ struct NoticeDetailView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.white, in: RoundedRectangle(cornerRadius: 10))
-                Text("正文内容需在原版「通知通告详情」接口中获取，本页先呈现公文头部信息。")
-                    .font(.footnote)
-                    .foregroundStyle(OATheme.subText)
+                if !atts.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(atts) { att in
+                            HStack(spacing: 10) {
+                                Text(att.ext.isEmpty ? "FILE" : att.ext.uppercased())
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 32, height: 38)
+                                    .background(Color(red: 0.35, green: 0.22, blue: 0.14), in: RoundedRectangle(cornerRadius: 5))
+                                Text(att.name).font(.system(size: 15)).lineLimit(1)
+                                Spacer()
+                                if let url = files[att.id] {
+                                    ShareLink(item: url) {
+                                        Label("保存", systemImage: "square.and.arrow.up")
+                                            .font(.system(size: 13))
+                                            .foregroundStyle(OATheme.blue)
+                                    }
+                                } else if busy == att.id {
+                                    ProgressView().scaleEffect(0.8)
+                                } else {
+                                    Button {
+                                        Task { await download(att) }
+                                    } label: {
+                                        Label("下载", systemImage: "arrow.down.circle")
+                                            .font(.system(size: 13))
+                                            .foregroundStyle(OATheme.blue)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.vertical, 9)
+                            Divider()
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 10))
+                }
             }
             .padding(16)
         }
         .background(OATheme.pageBG)
-        .navigationTitle("通知通告")
+        .navigationTitle("通告信息")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            atts = (try? await OAService.noticeAttachments(noticeID: item.id)) ?? []
+        }
+    }
+
+    private func download(_ att: OAAttachment) async {
+        busy = att.id
+        defer { busy = nil }
+        if let url = try? await OAService.downloadAttachment(att, notice: true) {
+            files[att.id] = url
+        }
     }
 
     private func infoRow(_ k: String, _ v: String) -> some View {
@@ -123,32 +172,41 @@ struct MailListView: View {
                 EmptyHint(text: "没有相关数据")
             } else {
                 List(items) { item in
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(alignment: .top) {
-                            Text(item.title)
-                                .font(.system(size: 16))
-                                .foregroundStyle(OATheme.text)
-                            Spacer()
-                            if item.fjCount > 0 {
-                                Image(systemName: "paperclip")
-                                    .font(.caption)
-                                    .foregroundStyle(OATheme.subText)
+                    NavigationLink {
+                        MailDetailView(mailID: item.id,
+                                       title: item.title,
+                                       sender: item.who,
+                                       date: OADate.shortDay(item.date),
+                                       body: item.body,
+                                       fjCount: item.fjCount)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(alignment: .top) {
+                                Text(item.title)
+                                    .font(.system(size: 16))
+                                    .foregroundStyle(OATheme.text)
+                                Spacer()
+                                if item.fjCount > 0 {
+                                    Image(systemName: "paperclip")
+                                        .font(.caption)
+                                        .foregroundStyle(OATheme.subText)
+                                }
                             }
+                            if !item.summary.isEmpty {
+                                Text(item.summary)
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(OATheme.subText)
+                                    .lineLimit(2)
+                            }
+                            HStack(spacing: 8) {
+                                Text(item.who)
+                                Text(OADate.shortDay(item.date))
+                            }
+                            .font(.caption2)
+                            .foregroundStyle(OATheme.subText)
                         }
-                        if !item.summary.isEmpty {
-                            Text(item.summary)
-                                .font(.system(size: 13))
-                                .foregroundStyle(OATheme.subText)
-                                .lineLimit(2)
-                        }
-                        HStack(spacing: 8) {
-                            Text(item.who)
-                            Text(item.date)
-                        }
-                        .font(.caption2)
-                        .foregroundStyle(OATheme.subText)
+                        .padding(.vertical, 4)
                     }
-                    .padding(.vertical, 4)
                 }
                 .listStyle(.plain)
             }

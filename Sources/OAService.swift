@@ -45,6 +45,8 @@ struct MailItem: Identifiable {
     let who: String
     let date: String
     let fjCount: Int
+    var account: String = ""
+    var body: String = ""
 }
 
 struct ContactItem: Identifiable {
@@ -109,21 +111,23 @@ enum OAService {
 
     // MARK: 邮件
     enum MailBox {
-        case unread      // 未阅件
-        case inbox       // 收件箱
-        case draft       // 草稿箱
-        case sent        // 发件箱
+        case unread         // 未阅件
+        case inbox          // 收件箱
+        case draft          // 草稿箱
+        case sent           // 发件箱
+        case deletedInbox   // 已删收件
+        case deletedSent    // 已删发件
     }
 
     static func mail(box: MailBox, page: Int = 1, size: Int = 20) async throws -> [MailItem] {
         let s = SessionStore.current
         switch box {
-        case .sent:
+        case .sent, .deletedSent:
             let r = try await SoapClient.shared.call(
                 service: "ZXYJService",
                 action: "Get_ZXYJ_FJLB",
                 args: ApiArgs.auth([
-                    ("BoxIDorINSql", ""),
+                    ("BoxIDorINSql", box == .sent ? "" : "3"),
                     ("UserID", s.userID),
                     ("Begin", OADate.compactYearsAgo(10)),
                     ("End", OADate.compact(Date())),
@@ -143,7 +147,9 @@ enum OAService {
                     summary: str($0, ["Text"]),
                     who: str($0, ["Reader"]),
                     date: str($0, ["Sdate"]),
-                    fjCount: int($0, "FjCount")
+                    fjCount: int($0, "FjCount"),
+                    account: str($0, ["Sacc"]),
+                    body: str($0, ["Text"])
                 )
             }
         default:
@@ -160,6 +166,11 @@ enum OAService {
                 extra.insert(("BoxIDorINSql", ""), at: 1)
                 extra.insert(("Begin", ""), at: 2)
                 extra.insert(("End", ""), at: 3)
+            case .deletedInbox:
+                extra.insert(("state", ""), at: 0)
+                extra.insert(("BoxIDorINSql", "3"), at: 1)
+                extra.insert(("Begin", OADate.compactYearsAgo(10)), at: 2)
+                extra.insert(("End", OADate.compact(Date())), at: 3)
             case .draft:
                 extra.insert(("BoxIDorINSql", "1"), at: 0)
                 extra.insert(("Begin", OADate.compactYearsAgo(10)), at: 1)
@@ -183,9 +194,11 @@ enum OAService {
                     id: str($0, ["ID"]),
                     title: str($0, ["Title"]),
                     summary: str($0, ["Text"]),
-                    who: str($0, ["Sender"]),
-                    date: str($0, ["Sdate"]),
-                    fjCount: int($0, "FjCount")
+                    who: str($0, ["Sender"]).isEmpty ? str($0, ["Reader"]) : str($0, ["Sender"]),
+                    date: str($0, ["Sdate"]).isEmpty ? str($0, ["Sdate"]) : str($0, ["Sdate"]),
+                    fjCount: int($0, "FjCount"),
+                    account: str($0, ["Sacc"]).isEmpty ? str($0, ["Racc"]) : str($0, ["Sacc"]),
+                    body: str($0, ["Text"])
                 )
             }
         }

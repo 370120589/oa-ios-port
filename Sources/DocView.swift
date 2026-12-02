@@ -1,38 +1,70 @@
 import SwiftUI
 
 struct DocView: View {
-    private let rows: [(String, String)] = [
-        ("公文阅办", "ybsx_gwyb"),
-        ("文件审批", "ybsx_wjsp"),
-        ("公文检索", "ybsx_gwjs"),
-        ("常用名单", "ybsx_cymd"),
-        ("批语管理", "ybsx_py")
-    ]
-
     var body: some View {
         VStack(spacing: 0) {
             OANavBar(title: "公文处理")
 
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(rows.indices, id: \.self) { index in
-                        NavigationLink {
-                            ModulePlaceholderView(title: rows[index].0, icon: rows[index].1)
-                        } label: {
-                            OARow(icon: IconTile(name: rows[index].1), title: rows[index].0)
-                        }
-                        .buttonStyle(.plain)
-                        if index < rows.count - 1 {
-                            Divider().padding(.leading, 52)
-                        }
-                    }
+                    sectionTitle("公文阅办")
+                    row("已阅收文") { DocListView(kind: .readReceipt) }
+                    row("已阅发文") { DocListView(kind: .readSend) }
+
+                    sectionTitle("文件审批")
+                    row("本人承办") { DocListView(kind: .undertake) }
+                    row("本人批阅") { DocApproveListView() }
+
+                    sectionTitle("公文检索")
+                    row("收文检索") { DocListView(kind: .searchReceipt) }
+                    row("发文检索") { DocListView(kind: .searchSend) }
+
+                    sectionTitle("常用名单")
+                    row("常用名单") { DocEmptyView(title: "常用名单", hint: "常用名单里还没有记录") }
+
+                    sectionTitle("批语管理")
+                    row("批语管理") { DocEmptyView(title: "批语管理", hint: "还没有自定义批语") }
+
+                    Spacer(minLength: 30)
                 }
                 .padding(.top, 8)
-                Spacer(minLength: 30)
             }
             .background(OATheme.pageBG)
         }
         .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private func sectionTitle(_ t: String) -> some View {
+        HStack {
+            Text(t).font(.system(size: 15)).foregroundStyle(OATheme.subText)
+            Spacer()
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 36)
+        .background(OATheme.pageBG)
+    }
+
+    private func row<V: View>(_ title: String, @ViewBuilder dest: () -> V) -> some View {
+        VStack(spacing: 0) {
+            NavigationLink {
+                dest()
+            } label: {
+                HStack {
+                    Text(title)
+                        .font(.system(size: 17))
+                        .foregroundStyle(OATheme.text)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Color(white: 0.72))
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 54)
+                .background(Color.white)
+            }
+            .buttonStyle(.plain)
+            Divider()
+        }
     }
 }
 
@@ -106,10 +138,15 @@ struct ContactView: View {
 
     @ViewBuilder
     private func contactDestination(_ index: Int) -> some View {
-        if index <= 1 {
+        switch index {
+        case 0:
+            OrgTreeView()
+        case 1:
             ContactListView()
-        } else {
-            ModulePlaceholderView(title: rows[index].0, icon: rows[index].1)
+        case 2:
+            DocEmptyView(title: "常用名单", hint: "常用名单里还没有记录")
+        default:
+            DocListView(kind: .undertake)
         }
     }
 }

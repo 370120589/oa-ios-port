@@ -14,7 +14,7 @@ struct MailView: View {
                 VStack(spacing: 0) {
                     group {
                         NavigationLink {
-                            ModulePlaceholderView(title: "写邮件", icon: "youjian_y")
+                            ComposeMailView()
                         } label: {
                             OARow(icon: IconTile(name: "youjian_y"), title: "写邮件")
                         }.buttonStyle(.plain)
@@ -41,26 +41,35 @@ struct MailView: View {
 
                     sectionHeader("应用")
                     NavigationLink {
-                        ModulePlaceholderView(title: "联系人", icon: "txl_liebiao_tx")
+                        MailContactListView(kind: .contact)
                     } label: {
                         OARow(icon: IconTile(name: "txl_liebiao_tx"), title: "联系人")
                     }.buttonStyle(.plain)
                     Divider().padding(.leading, 52)
                     NavigationLink {
-                        ModulePlaceholderView(title: "邮件组", icon: "txl_xiangqing_cygl")
+                        MailContactListView(kind: .group)
                     } label: {
                         OARow(icon: IconTile(name: "txl_xiangqing_cygl"), title: "邮件组")
                     }.buttonStyle(.plain)
 
                     sectionHeader("文件夹")
-                    ForEach(["草稿箱", "已删除收件", "已删除发件"], id: \.self) { name in
-                        NavigationLink {
-                            ModulePlaceholderView(title: name, icon: "youjian_c")
-                        } label: {
-                            OARow(icon: IconTile(name: "youjian_c"), title: name)
-                        }.buttonStyle(.plain)
-                        Divider().padding(.leading, 52)
-                    }
+                    NavigationLink {
+                        MailListView(box: .draft, title: "草稿箱")
+                    } label: {
+                        OARow(icon: IconTile(name: "youjian_c"), title: "草稿箱")
+                    }.buttonStyle(.plain)
+                    Divider().padding(.leading, 52)
+                    NavigationLink {
+                        MailListView(box: .deletedInbox, title: "已删收件")
+                    } label: {
+                        OARow(icon: IconTile(name: "youjian_n"), title: "已删除收件")
+                    }.buttonStyle(.plain)
+                    Divider().padding(.leading, 52)
+                    NavigationLink {
+                        MailListView(box: .deletedSent, title: "已删发件")
+                    } label: {
+                        OARow(icon: IconTile(name: "youjian_y"), title: "已删除发件")
+                    }.buttonStyle(.plain)
 
                     Spacer(minLength: 30)
                 }

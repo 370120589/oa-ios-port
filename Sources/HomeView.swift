@@ -97,6 +97,16 @@ struct HomeView: View {
             MemoListView()
         case "文件审批":
             DocApproveListView()
+        case "未阅收文":
+            DocEmptyView(title: "收文阅办", hint: "没有收文阅办相关数据")
+        case "未阅发文":
+            DocEmptyView(title: "发文阅办", hint: "没有发文阅办相关数据")
+        case "外出管理":
+            OutingMenuView()
+        case "个人日记":
+            DiaryView()
+        case "编辑排版":
+            DocEmptyView(title: "本人编辑排版", hint: "没有编辑排版文档")
         default:
             ModulePlaceholderView(title: item.title, icon: item.icon)
         }
