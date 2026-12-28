@@ -155,6 +155,11 @@ struct NoticeDetailView: View {
 
 // MARK: - 邮件列表
 struct MailListView: View {
+    @EnvironmentObject private var mailbox: MailboxState
+    @State private var page = 0
+    @State private var hasMore = false
+    @State private var generation = 0
+    private let pageSize = 20
     let box: OAService.MailBox
     let title: String
 
@@ -164,49 +169,62 @@ struct MailListView: View {
 
     var body: some View {
         Group {
-            if loading {
-                ProgressView("加载中…").frame(maxWidth: .infinity, maxHeight: .infinity).background(OATheme.pageBG)
-            } else if let error {
-                EmptyHint(text: error)
-            } else if items.isEmpty {
-                EmptyHint(text: "没有相关数据")
+            if loading && items.isEmpty {
+                ProgressView("加载中…")
             } else {
-                List(items) { item in
-                    NavigationLink {
-                        MailDetailView(mailID: item.id,
-                                       attachID: item.attachID,
-                                       title: item.title,
-                                       sender: item.who,
-                                       date: OADate.shortDay(item.date),
-                                       content: item.body,
-                                       fjCount: item.fjCount)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(alignment: .top) {
-                                Text(item.title)
-                                    .font(.system(size: 16))
-                                    .foregroundStyle(OATheme.text)
-                                Spacer()
-                                if item.fjCount > 0 {
-                                    Image(systemName: "paperclip")
-                                        .font(.caption)
-                                        .foregroundStyle(OATheme.subText)
+                List {
+                    if let error {
+                        Button(error + "，点击重试") { Task { await load() } }
+                    } else if items.isEmpty {
+                        Text("没有相关数据").foregroundStyle(.secondary)
+                    }
+                    ForEach(items) { item in
+                        NavigationLink {
+                            MailDetailView(mailID: item.id,
+                                           isUnread: item.isUnread,
+                                           replyTo: box == .sent || box == .deletedSent || box == .draft ? "" : item.account,
+                                           attachID: item.attachID,
+                                           title: item.title,
+                                           sender: item.who,
+                                           date: OADate.shortDay(item.date),
+                                           content: item.body,
+                                           fjCount: item.fjCount)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(alignment: .top) {
+                                    if item.isUnread {
+                                        Circle().fill(OATheme.blue).frame(width: 8, height: 8)
+                                            .padding(.top, 6).accessibilityLabel("未读")
+                                    }
+                                    Text(item.title)
+                                        .font(.system(size: 16, weight: item.isUnread ? .semibold : .regular))
+                                        .foregroundStyle(OATheme.text)
+                                    Spacer()
+                                    if item.fjCount > 0 {
+                                        Image(systemName: "paperclip")
+                                            .font(.caption)
+                                            .foregroundStyle(OATheme.subText)
+                                    }
                                 }
+                                if !item.summary.isEmpty {
+                                    Text(item.summary)
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(OATheme.subText)
+                                        .lineLimit(2)
+                                }
+                                HStack(spacing: 8) {
+                                    Text(item.who)
+                                    Text(OADate.shortDay(item.date))
+                                }
+                                .font(.caption2)
+                                .foregroundStyle(OATheme.subText)
                             }
-                            if !item.summary.isEmpty {
-                                Text(item.summary)
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(OATheme.subText)
-                                    .lineLimit(2)
-                            }
-                            HStack(spacing: 8) {
-                                Text(item.who)
-                                Text(OADate.shortDay(item.date))
-                            }
-                            .font(.caption2)
-                            .foregroundStyle(OATheme.subText)
+                            .padding(.vertical, 4)
                         }
-                        .padding(.vertical, 4)
+                    }
+                    if hasMore {
+                        Button(loading ? "加载中…" : "加载更多") { Task { await load(more: true) } }
+                            .disabled(loading)
                     }
                 }
                 .listStyle(.plain)
@@ -214,14 +232,32 @@ struct MailListView: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .task { await load() }
-        .refreshable { await load() }
+        .task(id: mailbox.revision) { await load() }
+        .refreshable {
+            await load()
+            await mailbox.refresh()
+        }
     }
 
-    private func load() async {
-        loading = items.isEmpty
-        do { items = try await OAService.mail(box: box) } catch { self.error = error.localizedDescription }
-        loading = false
+    private func load(more: Bool = false) async {
+        generation += 1
+        let request = generation
+        let next = more ? page + 1 : 1
+        // 返回多页列表时保留已打开的范围。
+        let size = more ? pageSize : max(1, page) * pageSize
+        loading = true
+        defer { if request == generation { loading = false } }
+        do {
+            let rows = try await OAService.mail(box: box, page: next, size: size)
+            guard request == generation, !Task.isCancelled else { return }
+            var ids = Set<String>()
+            items = ((more ? items : []) + rows).filter { ids.insert($0.id).inserted }
+            page = more ? next : size / pageSize
+            hasMore = rows.count == size
+            error = nil
+        } catch {
+            if request == generation && !Task.isCancelled { self.error = error.localizedDescription }
+        }
     }
 }
 

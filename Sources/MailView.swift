@@ -1,10 +1,7 @@
 import SwiftUI
 
 struct MailView: View {
-    @State private var unread: Int = 0
-    @State private var loading = false
-
-    private var s: UserSession { SessionStore.current }
+    @EnvironmentObject private var mailbox: MailboxState
 
     var body: some View {
         VStack(spacing: 0) {
@@ -23,7 +20,7 @@ struct MailView: View {
                             MailListView(box: .unread, title: "未阅件")
                         } label: {
                             OARow(icon: IconTile(name: "youjian_n"), title: "未阅件",
-                                  badge: unread > 0 ? "\(unread)" : nil)
+                                  badge: mailbox.count > 0 ? "\(mailbox.count)" : nil)
                         }.buttonStyle(.plain)
                         Divider().padding(.leading, 52)
                         NavigationLink {
@@ -76,9 +73,14 @@ struct MailView: View {
                 .padding(.top, 8)
             }
             .background(OATheme.pageBG)
+            .refreshable { await mailbox.refresh() }
+            if mailbox.refreshFailed {
+                Button("未读数更新失败，点击重试") { Task { await mailbox.refresh() } }
+                    .font(.footnote).padding(8)
+            }
         }
         .toolbar(.hidden, for: .navigationBar)
-        .task { await loadUnread() }
+        .task { await mailbox.refresh() }
     }
 
     private func group<Content: View>(@ViewBuilder content: () -> Content) -> some View {
@@ -95,28 +97,5 @@ struct MailView: View {
         .padding(.horizontal, 14)
         .frame(height: 36)
         .background(OATheme.pageBG)
-    }
-
-    private func loadUnread() async {
-        loading = true
-        defer { loading = false }
-        do {
-            let r = try await SoapClient.shared.call(
-                service: "ZXYJService",
-                action: "GetZXYJWDCount",
-                args: ApiArgs.auth([
-                    ("UserID", s.userID)
-                ]),
-                baseURL: s.baseURL,
-                path: "pt/"
-            )
-            if let n = r.data as? Int {
-                unread = n
-            } else if let str = r.data as? String, let n = Int(str) {
-                unread = n
-            }
-        } catch {
-            // 未阅件计数取不到时保持为空
-        }
     }
 }

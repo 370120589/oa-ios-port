@@ -65,17 +65,18 @@ extension OAService {
     }
 
     /// 发邮件：FS_YJXX（收件人多个用 ; 分隔）
-    static func sendMail(to recipients: String, subject: String, body: String) async throws {
+    static func sendMail(to recipients: String, subject: String, body: String, files: [MailFile]) async throws {
         let s = SessionStore.current
+        let safeBody = body.replacingOccurrences(of: "]]>", with: "]]]]><![CDATA[>")
         let xml = """
-        <?xml version="1.0" encoding="utf-8"?><NewDataSet><ds><ID></ID><SJRYHZH>\(SoapClient.escape(recipients))</SJRYHZH><SJRXM></SJRXM><FJRYHBM>\(SoapClient.escape(s.userID))</FJRYHBM><FJRXM>\(SoapClient.escape(s.userName))</FJRXM><FJRDW>\(SoapClient.escape(s.ssdw))</FJRDW><TITLE>\(SoapClient.escape(subject))</TITLE><TEXT><![CDATA[\(body)]]></TEXT><HFID></HFID><SJID></SJID><SJBT></SJBT><SJSJ></SJSJ><FJRAcc></FJRAcc><FJRAccName></FJRAccName><HFFJRDW></HFFJRDW><DXTX>0</DXTX></ds></NewDataSet>
+        <?xml version="1.0" encoding="utf-8"?><NewDataSet><ds><ID></ID><SJRYHZH>\(SoapClient.escape(recipients))</SJRYHZH><SJRXM></SJRXM><FJRYHBM>\(SoapClient.escape(s.userID))</FJRYHBM><FJRXM>\(SoapClient.escape(s.userName))</FJRXM><FJRDW>\(SoapClient.escape(s.ssdw))</FJRDW><TITLE>\(SoapClient.escape(subject))</TITLE><TEXT><![CDATA[\(safeBody)]]></TEXT><HFID></HFID><SJID></SJID><SJBT></SJBT><SJSJ></SJSJ><FJRAcc></FJRAcc><FJRAccName></FJRAccName><HFFJRDW></HFFJRDW><DXTX>0</DXTX></ds></NewDataSet>
         """
         let r = try await SoapClient.shared.call(
             service: "ZXYJService",
             action: "FS_YJXX",
             args: ApiArgs.auth([
                 ("FSXX_XML", xml),
-                ("FJXX_XML", "")
+                ("FJXX_XML", MailProtocol.attachmentXML(files))
             ]),
             baseURL: s.baseURL,
             path: "pt/"

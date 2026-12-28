@@ -48,6 +48,7 @@ struct MailItem: Identifiable {
     var account: String = ""
     var body: String = ""
     var attachID: String = ""
+    var isUnread = false
 }
 
 struct ContactItem: Identifiable {
@@ -123,12 +124,12 @@ enum OAService {
     static func mail(box: MailBox, page: Int = 1, size: Int = 20) async throws -> [MailItem] {
         let s = SessionStore.current
         switch box {
-        case .sent, .deletedSent:
+        case .sent, .deletedSent, .draft:
             let r = try await SoapClient.shared.call(
                 service: "ZXYJService",
                 action: "Get_ZXYJ_FJLB",
                 args: ApiArgs.auth([
-                    ("BoxIDorINSql", box == .sent ? "" : "3"),
+                    ("BoxIDorINSql", box == .sent ? "" : (box == .draft ? "3" : "1")),
                     ("UserID", s.userID),
                     ("Begin", OADate.compactYearsAgo(10)),
                     ("End", OADate.compact(Date())),
@@ -140,7 +141,9 @@ enum OAService {
                 baseURL: s.baseURL,
                 path: "pt/"
             )
-            guard let arr = r.data as? [[String: Any]] else { return [] }
+            guard r.ok, let arr = r.data as? [[String: Any]] else {
+                throw SoapError.transport(r.message.isEmpty ? "无法读取邮件列表" : r.message)
+            }
             return arr.map {
                 MailItem(
                     id: str($0, ["ID"]),
@@ -155,34 +158,16 @@ enum OAService {
                 )
             }
         default:
-            var extra: [(String, String)] = [
-                ("BT", ""),
+            let unread = box == .unread
+            let extra: [(String, String)] = [
+                ("state", unread ? "0" : ""),
+                ("BoxIDorINSql", box == .deletedInbox ? "1" : ""),
                 ("UserID", s.userID),
-                ("SJR", ""),
-                ("pageindex", "\(page)"),
-                ("pagesize", "\(size)")
+                ("Begin", unread ? "" : OADate.compactYearsAgo(10)),
+                ("End", unread ? "" : OADate.compact(Date())),
+                ("SJR", ""), ("BT", ""),
+                ("pageindex", "\(page)"), ("pagesize", "\(size)")
             ]
-            switch box {
-            case .unread:
-                extra.insert(("state", "0"), at: 0)
-                extra.insert(("BoxIDorINSql", ""), at: 1)
-                extra.insert(("Begin", ""), at: 2)
-                extra.insert(("End", ""), at: 3)
-            case .deletedInbox:
-                extra.insert(("state", ""), at: 0)
-                extra.insert(("BoxIDorINSql", "3"), at: 1)
-                extra.insert(("Begin", OADate.compactYearsAgo(10)), at: 2)
-                extra.insert(("End", OADate.compact(Date())), at: 3)
-            case .draft:
-                extra.insert(("BoxIDorINSql", "1"), at: 0)
-                extra.insert(("Begin", OADate.compactYearsAgo(10)), at: 1)
-                extra.insert(("End", OADate.compact(Date())), at: 2)
-            default:
-                extra.insert(("state", ""), at: 0)
-                extra.insert(("BoxIDorINSql", ""), at: 1)
-                extra.insert(("Begin", OADate.compactYearsAgo(10)), at: 2)
-                extra.insert(("End", OADate.compact(Date())), at: 3)
-            }
             let r = try await SoapClient.shared.call(
                 service: "ZXYJService",
                 action: "Get_ZXYJ_SJLB",
@@ -190,18 +175,21 @@ enum OAService {
                 baseURL: s.baseURL,
                 path: "pt/"
             )
-            guard let arr = r.data as? [[String: Any]] else { return [] }
+            guard r.ok, let arr = r.data as? [[String: Any]] else {
+                throw SoapError.transport(r.message.isEmpty ? "无法读取邮件列表" : r.message)
+            }
             return arr.map {
                 MailItem(
                     id: str($0, ["ID"]),
                     title: str($0, ["Title"]),
                     summary: str($0, ["Text"]),
                     who: str($0, ["Sender"]).isEmpty ? str($0, ["Reader"]) : str($0, ["Sender"]),
-                    date: str($0, ["Sdate"]).isEmpty ? str($0, ["Sdate"]) : str($0, ["Sdate"]),
+                    date: str($0, ["Sdate", "AddTime"]),
                     fjCount: int($0, "FjCount"),
-                    account: str($0, ["Sacc"]).isEmpty ? str($0, ["Racc"]) : str($0, ["Sacc"]),
+                    account: str($0, ["Sacc"]),
                     body: str($0, ["Text"]),
-                    attachID: str($0, ["Sendid"]).isEmpty ? str($0, ["ID"]) : str($0, ["Sendid"])
+                    attachID: str($0, ["Sendid", "ID"]),
+                    isUnread: MailProtocol.isUnread($0["State"], box: box)
                 )
             }
         }

@@ -3,7 +3,11 @@ import Foundation
 
 // MARK: - 邮件详情
 struct MailDetailView: View {
+    @EnvironmentObject private var mailbox: MailboxState
+    @State private var opened = false
     let mailID: String
+    let isUnread: Bool
+    let replyTo: String
     let attachID: String
     let title: String
     let sender: String
@@ -44,6 +48,10 @@ struct MailDetailView: View {
 
                     Divider()
 
+                    if let warning = mailbox.readErrors[mailID] {
+                        Button(warning) { mailbox.markRead(mailID) }
+                            .font(.footnote).foregroundStyle(.red)
+                    }
                     Text(content.isEmpty ? "（无正文）" : content)
                         .font(.system(size: 16))
                         .foregroundStyle(OATheme.text)
@@ -88,7 +96,7 @@ struct MailDetailView: View {
 
             HStack {
                 NavigationLink {
-                    ComposeMailView(initialTo: "", initialSubject: title.hasPrefix("Re:") ? title : "Re: \(title)", initialBody: "")
+                    ComposeMailView(initialTo: replyTo, initialSubject: title.hasPrefix("Re:") ? title : "Re: \(title)", initialBody: "")
                 } label: {
                     bottomItem("回复")
                 }
@@ -109,7 +117,11 @@ struct MailDetailView: View {
         }
         .navigationTitle("邮件信息")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await loadAttachments() }
+        .onAppear {
+            if !opened && isUnread { mailbox.markRead(mailID) }
+            opened = true
+        }
+        .task { if atts.isEmpty { await loadAttachments() } }
     }
 
     private func bottomItem(_ t: String, disabled: Bool = false) -> some View {
@@ -190,12 +202,15 @@ struct ComposeMailView: View {
     @State private var asking = false
     @State private var sending = false
     @State private var error: String?
-    @State private var done = false
+    @State private var files = [MailFile]()
+    @State private var importing = false
+    @State private var initialized = false
+    private var recipients: String { MailProtocol.recipients(to) }
 
     var body: some View {
         VStack(spacing: 0) {
             row(label: "收件人：") {
-                TextField("多个联系个用“;”分割", text: $to)
+                TextField("多个账号用分号分隔", text: $to)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled(true)
                     .keyboardType(.emailAddress)
@@ -204,6 +219,8 @@ struct ComposeMailView: View {
             row(label: "主　题：") {
                 TextField("", text: $subject)
             }
+            Divider().padding(.leading, 12)
+            MailAttachmentPicker(files: $files, importing: $importing, error: $error)
             Divider().padding(.leading, 12)
             TextEditor(text: $bodyText)
                 .font(.system(size: 16))
@@ -217,24 +234,28 @@ struct ComposeMailView: View {
             }
         }
         .background(OATheme.pageBG)
+        .disabled(sending)
+        .navigationBarBackButtonHidden(sending)
         .navigationTitle("写邮件")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button("发送") { asking = true }
-                    .disabled(sending || to.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button(sending ? "发送中…" : "发送") { asking = true }
+                    .disabled(sending || importing || recipients.isEmpty)
             }
         }
         .alert("提醒", isPresented: $asking) {
             Button("否", role: .cancel) {}
             Button("是") { Task { await send() } }
         } message: {
-            Text("确认发送吗?")
+            Text("发送给 \(recipients)，共 \(files.count) 个附件。确认发送吗？")
         }
         .onAppear {
-            if to.isEmpty { to = initialTo }
-            if subject.isEmpty { subject = initialSubject }
-            if bodyText.isEmpty { bodyText = initialBody }
+            guard !initialized else { return }
+            initialized = true
+            to = initialTo
+            subject = initialSubject
+            bodyText = initialBody
         }
     }
 
@@ -252,14 +273,12 @@ struct ComposeMailView: View {
     }
 
     private func send() async {
+        guard !sending, !importing, !recipients.isEmpty else { return }
         sending = true
         defer { sending = false }
         error = nil
         do {
-            try await OAService.sendMail(to: to.replacingOccurrences(of: " ", with: ""),
-                                         subject: subject,
-                                         body: bodyText)
-            done = true
+            try await OAService.sendMail(to: recipients, subject: subject, body: bodyText, files: files)
             dismiss()
         } catch {
             self.error = error.localizedDescription

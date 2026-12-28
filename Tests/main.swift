@@ -1,0 +1,37 @@
+import Foundation
+
+func reply(_ data: Any, ok: Bool = true) -> SoapReply {
+    SoapReply(statusCode: 200, raw: "", payload: ["ResultState": ok, "ResultData": data])
+}
+let a = try MailFile(name: "测试&1.PDF", data: Data([0,1,2,255]), remaining: 4)
+let b = try MailFile(name: "a.txt", data: Data("hello".utf8), remaining: 5)
+let xml = MailProtocol.attachmentXML([a,b])
+assert(MailProtocol.attachmentXML([]).isEmpty)
+assert(xml.components(separatedBy: "<ds>").count == 3)
+assert(xml.contains("<FileName>测试&amp;1.PDF</FileName>"))
+assert(xml.contains("<FileExtension>pdf</FileExtension>"))
+assert(xml.contains("<ZF>0</ZF><Base64><![CDATA[AAEC/w==]]></Base64>"))
+assert(xml.contains("<![CDATA[aGVsbG8=]]>"))
+let soap = SoapClient.envelope(action: "FS_YJXX", args: [("FJXX_XML", xml)])
+let envelope = try XMLDocument(xmlString: soap)
+let decoded = try envelope.nodes(forXPath: "//*[local-name()='FJXX_XML']").first!.stringValue!
+let payload = try XMLDocument(xmlString: decoded)
+let names = try payload.nodes(forXPath: "//ds/FileName").map { $0.stringValue! }
+assert(names == [a.name,b.name])
+assert((try? MailFile(name: "empty", data: Data(), remaining: 10)) == nil)
+assert((try? MailFile(name: "large", data: a.data, remaining: 3)) == nil)
+assert(MailProtocol.recipients(" a； b，a;") == "a;b")
+assert((try? MailProtocol.count(reply(389))) == 389)
+assert((try? MailProtocol.count(reply(" 0 "))) == 0)
+assert((try? MailProtocol.count(reply(9, ok: false))) == nil)
+assert((try? MailProtocol.count(reply(-1))) == nil)
+assert(MailProtocol.isUnread("0", box: .inbox))
+assert(MailProtocol.isUnread(0, box: .inbox))
+assert(MailProtocol.isUnread(nil, box: .unread))
+assert(!MailProtocol.isUnread("1", box: .inbox))
+assert(!MailProtocol.isUnread("0", box: .sent))
+assert(!MailProtocol.isUnread(nil, box: .inbox))
+let args = MailProtocol.readArgs(id: "row", session: UserSession(userID: "uid", userName: "name"))
+assert(args.map { $0.0 } == ["YJID", "UserID", "UserName"])
+assert(args.map { $0.1 } == ["row", "uid", "name"])
+print("Mail checks passed")
