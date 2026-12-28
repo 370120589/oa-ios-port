@@ -3,13 +3,21 @@ name: Build unsigned IPA
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ codex/ios-mail-1.2.0 ]
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+
+      - name: Test mail protocol offline
+        run: |
+          swiftc Sources/{SoapClient,Session,LocalServer,OAService,MailProtocol}.swift Tests/main.swift -o "$RUNNER_TEMP/check-mail"
+          "$RUNNER_TEMP/check-mail"
 
       - name: Inject config
         run: |
@@ -21,7 +29,7 @@ jobs:
               static let appPassword = "${{ secrets.OA_APP_PASSWORD }}"
           }
           SWIFT
-          test -s Sources/LocalServer.swift && echo "injected"
+          ! grep -q '= ""' Sources/LocalServer.swift || exit 1
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -49,15 +57,22 @@ jobs:
         run: |
           APP=build/Build/Products/Release-iphoneos/OAOffice.app
           echo "=== Info.plist 校验 ==="
-          /usr/libexec/PlistBuddy -c "Print :NSAppTransportSecurity" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
           mkdir -p out/Payload
           cp -R "$APP" out/Payload/
           cd out && zip -qry ../OAOffice-unsigned.ipa Payload
           cd .. && ls -lh OAOffice-unsigned.ipa
 
-      - name: Upload IPA
+      - name: Encrypt before upload
+        run: |
+          shasum -a 256 OAOffice-unsigned.ipa
+          openssl smime -encrypt -binary -aes256 -outform DER -in OAOffice-unsigned.ipa -out OAOffice.ipa.enc .github/collection.crt
+
+      - name: Upload encrypted IPA
         uses: actions/upload-artifact@v4
         with:
-          name: OAOffice-unsigned
-          path: OAOffice-unsigned.ipa
+          name: OAOffice-encrypted
+          path: OAOffice.ipa.enc
+          if-no-files-found: error
+          retention-days: 1
