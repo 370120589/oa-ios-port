@@ -20,11 +20,20 @@ final class MailboxState: ObservableObject {
                 args: ApiArgs.auth([("UserID", s.userID)]), baseURL: s.baseURL, path: "pt/"
             )
             guard request == generation, !Task.isCancelled else { return }
-            count = try MailProtocol.count(r)
+            let fresh = try MailProtocol.count(r)
+            if fresh != count {
+                count = fresh
+                revision += 1
+            }
             refreshFailed = false
         } catch {
             if request == generation && !Task.isCancelled { refreshFailed = true }
         }
+    }
+
+    func didChangeMail() {
+        revision += 1
+        Task { await refresh() }
     }
 
     // 快速返回列表时也要等服务器完成已读写入。

@@ -38,7 +38,7 @@ struct NoticeItem: Identifiable {
     let handler: String
 }
 
-struct MailItem: Identifiable {
+struct MailItem: Identifiable, Hashable {
     let id: String
     let title: String
     let summary: String
@@ -112,16 +112,27 @@ enum OAService {
     }
 
     // MARK: 邮件
-    enum MailBox {
+    enum MailBox: Hashable {
         case unread         // 未阅件
         case inbox          // 收件箱
         case draft          // 草稿箱
         case sent           // 发件箱
         case deletedInbox   // 已删收件
         case deletedSent    // 已删发件
+
+        var title: String {
+            switch self {
+            case .unread: return "未阅件"
+            case .inbox: return "收件箱"
+            case .draft: return "草稿箱"
+            case .sent: return "发件箱"
+            case .deletedInbox: return "已删除收件"
+            case .deletedSent: return "已删除发件"
+            }
+        }
     }
 
-    static func mail(box: MailBox, page: Int = 1, size: Int = 20) async throws -> [MailItem] {
+    static func mail(box: MailBox, page: Int = 1, size: Int = 20, subject: String = "") async throws -> [MailItem] {
         let s = SessionStore.current
         switch box {
         case .sent, .deletedSent, .draft:
@@ -134,7 +145,7 @@ enum OAService {
                     ("Begin", OADate.compactYearsAgo(10)),
                     ("End", OADate.compact(Date())),
                     ("SJR", ""),
-                    ("BT", ""),
+                    ("BT", subject),
                     ("pageindex", "\(page)"),
                     ("pagesize", "\(size)")
                 ]),
@@ -165,7 +176,7 @@ enum OAService {
                 ("UserID", s.userID),
                 ("Begin", unread ? "" : OADate.compactYearsAgo(10)),
                 ("End", unread ? "" : OADate.compact(Date())),
-                ("SJR", ""), ("BT", ""),
+                ("SJR", ""), ("BT", subject),
                 ("pageindex", "\(page)"), ("pagesize", "\(size)")
             ]
             let r = try await SoapClient.shared.call(

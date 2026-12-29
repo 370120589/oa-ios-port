@@ -19,6 +19,7 @@ extension OAService {
             baseURL: s.baseURL,
             path: "pt/"
         )
+        guard r.ok else { throw SoapError.transport(r.message.isEmpty ? "附件列表加载失败" : r.message) }
         return mapAttachments(r)
     }
 
@@ -44,8 +45,7 @@ extension OAService {
         }
     }
 
-    /// 附件内容（base64）落盘，返回本地文件 URL
-    static func downloadAttachment(_ att: OAAttachment, notice: Bool) async throws -> URL {
+    static func attachmentBytes(_ att: OAAttachment, notice: Bool) async throws -> Data {
         let s = SessionStore.current
         let r = try await SoapClient.shared.call(
             service: notice ? "MainService" : "ZXYJService",
@@ -54,18 +54,27 @@ extension OAService {
             baseURL: s.baseURL,
             path: "pt/"
         )
-        guard let base64 = r.data as? String, let data = Data(base64Encoded: base64) else {
-            throw SoapError.transport("附件内容为空")
+        guard r.ok, let base64 = r.data as? String,
+              let data = Data(base64Encoded: base64.components(separatedBy: .whitespacesAndNewlines).joined()),
+              !data.isEmpty else {
+            throw SoapError.transport("附件内容为空或格式不正确")
         }
+        return data
+    }
+
+    static func downloadAttachment(_ att: OAAttachment, notice: Bool) async throws -> URL {
+        let data = try await attachmentBytes(att, notice: notice)
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("oa-files", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent(att.name)
-        try data.write(to: url)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let name = (att.name as NSString).lastPathComponent
+        let url = dir.appendingPathComponent(["", ".", "..", "/"].contains(name) ? "附件" : name)
+        try data.write(to: url, options: [.atomic, .completeFileProtection])
         return url
     }
 
     /// 发邮件：FS_YJXX（收件人多个用 ; 分隔）
-    static func sendMail(to recipients: String, subject: String, body: String, files: [MailFile]) async throws {
+    static func sendMail(to recipients: String, subject: String, body: String, files: [MailFile]) async throws -> MailReceipt {
         let s = SessionStore.current
         let safeBody = body.replacingOccurrences(of: "]]>", with: "]]]]><![CDATA[>")
         let xml = """
@@ -81,7 +90,7 @@ extension OAService {
             baseURL: s.baseURL,
             path: "pt/"
         )
-        guard r.ok else { throw SoapError.transport(r.message.isEmpty ? "发送失败" : r.message) }
+        return try MailReceipt(r, recipients: recipients)
     }
 }
 
@@ -191,26 +200,6 @@ extension OAService {
                              title: title, content: content,
                              time: raw.isEmpty ? "" : OADate.day(raw),
                              person: (d["XM"] as? String) ?? (d["AddAccName"] as? String) ?? "")
-        }
-    }
-
-    /// 邮件联系人（原版「联系人」「邮件组」共用的取数）
-    static func mailContacts() async throws -> [ContactItem] {
-        let s = SessionStore.current
-        let r = try await SoapClient.shared.call(
-            service: "ZXYJService",
-            action: "Getbrlxr",
-            args: ApiArgs.auth([("UserID", s.userID)]),
-            baseURL: s.baseURL,
-            path: "pt/"
-        )
-        guard let arr = r.data as? [[String: Any]] else { return [] }
-        return arr.map {
-            ContactItem(id: ($0["YHBH"] as? String) ?? UUID().uuidString,
-                        name: ($0["XM"] as? String) ?? "",
-                        account: ($0["YHZH"] as? String) ?? "",
-                        phone: ($0["SJHM"] as? String) ?? "",
-                        dept: ($0["JGMC"] as? String) ?? "")
         }
     }
 }

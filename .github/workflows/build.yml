@@ -16,7 +16,7 @@ jobs:
 
       - name: Test mail protocol offline
         run: |
-          swiftc Sources/{SoapClient,Session,LocalServer,OAService,MailProtocol}.swift Tests/main.swift -o "$RUNNER_TEMP/check-mail"
+          swiftc Sources/{SoapClient,Session,LocalServer,OAService,MailProtocol,MailActions}.swift Tests/main.swift -o "$RUNNER_TEMP/check-mail"
           "$RUNNER_TEMP/check-mail"
 
       - name: Inject config

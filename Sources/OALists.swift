@@ -156,6 +156,8 @@ struct NoticeDetailView: View {
 // MARK: - 邮件列表
 struct MailListView: View {
     @EnvironmentObject private var mailbox: MailboxState
+    @State private var search = ""
+    @State private var subject = ""
     @State private var page = 0
     @State private var hasMore = false
     @State private var generation = 0
@@ -179,17 +181,7 @@ struct MailListView: View {
                         Text("没有相关数据").foregroundStyle(.secondary)
                     }
                     ForEach(items) { item in
-                        NavigationLink {
-                            MailDetailView(mailID: item.id,
-                                           isUnread: item.isUnread,
-                                           replyTo: box == .sent || box == .deletedSent || box == .draft ? "" : item.account,
-                                           attachID: item.attachID,
-                                           title: item.title,
-                                           sender: item.who,
-                                           date: OADate.shortDay(item.date),
-                                           content: item.body,
-                                           fjCount: item.fjCount)
-                        } label: {
+                        NavigationLink(value: item) {
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack(alignment: .top) {
                                     if item.isUnread {
@@ -232,11 +224,32 @@ struct MailListView: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(for: MailItem.self) { item in
+            MailDetailView(box: box, mailID: item.id, isUnread: item.isUnread,
+                           replyTo: box == .sent || box == .deletedSent || box == .draft ? "" : item.account,
+                           attachID: item.attachID, title: item.title, sender: item.who,
+                           date: item.date, content: item.body, fjCount: item.fjCount) {
+                items.removeAll { $0.id == item.id }
+            }
+        }
+        .searchable(text: $search, prompt: "搜索邮件主题")
+        .onSubmit(of: .search) { applySearch() }
+        .onChange(of: search) { if $0.isEmpty { applySearch() } }
         .task(id: mailbox.revision) { await load() }
         .refreshable {
             await load()
             await mailbox.refresh()
         }
+    }
+
+    private func applySearch() {
+        let term = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard term != subject else { return }
+        subject = term
+        page = 0
+        items = []
+        hasMore = false
+        Task { await load() }
     }
 
     private func load(more: Bool = false) async {
@@ -248,7 +261,7 @@ struct MailListView: View {
         loading = true
         defer { if request == generation { loading = false } }
         do {
-            let rows = try await OAService.mail(box: box, page: next, size: size)
+            let rows = try await OAService.mail(box: box, page: next, size: size, subject: subject)
             guard request == generation, !Task.isCancelled else { return }
             var ids = Set<String>()
             items = ((more ? items : []) + rows).filter { ids.insert($0.id).inserted }

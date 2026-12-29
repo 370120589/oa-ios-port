@@ -1,10 +1,18 @@
 import SwiftUI
+import QuickLook
 import Foundation
 
 // MARK: - 邮件详情
 struct MailDetailView: View {
     @EnvironmentObject private var mailbox: MailboxState
     @State private var opened = false
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmingMove = false
+    @State private var moving = false
+    @State private var preview: URL?
+    @State private var loadingAttachments = true
+    let box: OAService.MailBox
+    private var move: MailMove? { MailMove(box: box) }
     let mailID: String
     let isUnread: Bool
     let replyTo: String
@@ -14,6 +22,7 @@ struct MailDetailView: View {
     let date: String
     let content: String
     let fjCount: Int
+    let onMoved: () -> Void
 
     @State private var atts: [OAAttachment] = []
     @State private var files: [String: URL] = [:]
@@ -95,25 +104,48 @@ struct MailDetailView: View {
             .background(OATheme.pageBG)
 
             HStack {
-                NavigationLink {
-                    ComposeMailView(initialTo: replyTo, initialSubject: title.hasPrefix("Re:") ? title : "Re: \(title)", initialBody: "")
-                } label: {
-                    bottomItem("回复")
+                if !replyTo.isEmpty {
+                    NavigationLink {
+                        ComposeMailView(initialTo: replyTo, initialSubject: title.hasPrefix("Re:") ? title : "Re: \(title)")
+                    } label: {
+                        bottomItem("回复", icon: "arrowshape.turn.up.left")
+                    }
+                    Spacer()
                 }
-                .buttonStyle(.plain)
-                Spacer()
                 NavigationLink {
-                    ComposeMailView(initialTo: "", initialSubject: title.hasPrefix("Fw:") ? title : "Fw: \(title)", initialBody: content)
+                    ComposeMailView(initialSubject: title.hasPrefix("Fw:") ? title : "Fw: \(title)",
+                                    initialBody: content, originals: atts)
                 } label: {
-                    bottomItem("转发")
+                    bottomItem("转发", icon: "arrowshape.turn.up.right")
                 }
-                .buttonStyle(.plain)
-                Spacer()
-                bottomItem("删除", disabled: true)
+                .disabled(loadingAttachments)
+                if let move {
+                    Spacer()
+                    Button { confirmingMove = true } label: {
+                        if moving { ProgressView() }
+                        else { bottomItem(move.title, icon: move.restores ? "arrow.uturn.backward" : "trash") }
+                    }
+                    .foregroundStyle(move.restores ? OATheme.blue : Color.red)
+                    .disabled(mailID.isEmpty)
+                }
             }
+            .buttonStyle(.plain)
             .padding(.horizontal, 30)
             .frame(height: 56)
             .background(Color.white)
+        }
+        .disabled(moving)
+        .navigationBarBackButtonHidden(moving)
+        .quickLookPreview($preview)
+        .alert("确认\(move?.title ?? "")邮件？", isPresented: $confirmingMove) {
+            Button("取消", role: .cancel) {}
+            if let move {
+                Button(move.title, role: move.restores ? nil : .destructive) {
+                    Task { await changeFolder(move) }
+                }
+            }
+        } message: {
+            Text("将《\(title)》移至「\(move?.destination ?? "")」。")
         }
         .navigationTitle("邮件信息")
         .navigationBarTitleDisplayMode(.inline)
@@ -124,13 +156,22 @@ struct MailDetailView: View {
         .task { if atts.isEmpty { await loadAttachments() } }
     }
 
-    private func bottomItem(_ t: String, disabled: Bool = false) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: t == "删除" ? "trash" : "arrowshape.turn.up.left")
-                .font(.system(size: 16))
-            Text(t).font(.system(size: 16))
+    private func changeFolder(_ operation: MailMove) async {
+        guard !moving else { return }
+        moving = true
+        defer { moving = false }
+        do {
+            try await operation.perform(rowID: mailID)
+            onMoved()
+            dismiss()
+            mailbox.didChangeMail()
+        } catch {
+            self.error = error.localizedDescription + "。请刷新列表核对后再操作。"
         }
-        .foregroundStyle(disabled ? Color(white: 0.7) : OATheme.text)
+    }
+
+    private func bottomItem(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon).font(.system(size: 16))
     }
 
     private func attachmentRow(_ att: OAAttachment) -> some View {
@@ -149,6 +190,7 @@ struct MailDetailView: View {
             Spacer()
 
             if let url = files[att.id] {
+                Button("预览") { preview = url }.font(.subheadline)
                 ShareLink(item: url) {
                     Label("保存", systemImage: "square.and.arrow.up")
                         .font(.system(size: 14))
@@ -172,6 +214,8 @@ struct MailDetailView: View {
     }
 
     private func loadAttachments() async {
+        loadingAttachments = true
+        defer { loadingAttachments = false }
         do {
             var list = try await OAService.mailAttachments(mailID: attachID.isEmpty ? mailID : attachID)
             if list.isEmpty && !attachID.isEmpty && attachID != mailID {
@@ -191,9 +235,14 @@ struct MailDetailView: View {
 
 // MARK: - 写邮件
 struct ComposeMailView: View {
-    @State var initialTo: String = ""
-    @State var initialSubject: String = ""
-    @State var initialBody: String = ""
+    @EnvironmentObject private var mailbox: MailboxState
+    var initialTo = ""
+    var initialSubject = ""
+    var initialBody = ""
+    var originals: [OAAttachment] = []
+    @State private var remainingOriginals = [OAAttachment]()
+    @State private var choosingPeople = false
+    @State private var receipt: MailReceipt?
 
     @Environment(\.dismiss) private var dismiss
     @State private var to = ""
@@ -214,6 +263,10 @@ struct ComposeMailView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled(true)
                     .keyboardType(.emailAddress)
+                Button { choosingPeople = true } label: {
+                    Image(systemName: "person.crop.circle.badge.plus")
+                        .font(.title2).frame(width: 44, height: 44)
+                }.accessibilityLabel("选择收件人")
             }
             Divider().padding(.leading, 12)
             row(label: "主　题：") {
@@ -221,6 +274,15 @@ struct ComposeMailView: View {
             }
             Divider().padding(.leading, 12)
             MailAttachmentPicker(files: $files, importing: $importing, error: $error)
+            if !remainingOriginals.isEmpty {
+                Menu("添加原邮件附件（\(remainingOriginals.count)）") {
+                    ForEach(remainingOriginals) { item in
+                        Button(item.name) { Task { await addOriginal(item) } }
+                    }
+                }
+                .disabled(importing)
+                .font(.subheadline).padding(8)
+            }
             Divider().padding(.leading, 12)
             TextEditor(text: $bodyText)
                 .font(.system(size: 16))
@@ -244,6 +306,18 @@ struct ComposeMailView: View {
                     .disabled(sending || importing || recipients.isEmpty)
             }
         }
+        .sheet(isPresented: $choosingPeople) {
+            MailRecipientPicker(current: to) { to = $0 }
+        }
+        .sheet(item: $receipt) { result in
+            MailReceiptView(receipt: result) {
+                receipt = nil
+                dismiss()
+            } edit: { failed in
+                if let failed { to = failed }
+                receipt = nil
+            }
+        }
         .alert("提醒", isPresented: $asking) {
             Button("否", role: .cancel) {}
             Button("是") { Task { await send() } }
@@ -256,6 +330,7 @@ struct ComposeMailView: View {
             to = initialTo
             subject = initialSubject
             bodyText = initialBody
+            remainingOriginals = originals
         }
     }
 
@@ -272,16 +347,29 @@ struct ComposeMailView: View {
         .background(Color.white)
     }
 
+    private func addOriginal(_ item: OAAttachment) async {
+        guard !importing, !sending else { return }
+        importing = true
+        defer { importing = false }
+        error = nil
+        do {
+            let data = try await OAService.attachmentBytes(item, notice: false)
+            let space = MailFile.limit - files.reduce(0) { $0 + $1.data.count }
+            files.append(try MailFile(name: item.name, data: data, remaining: space))
+            remainingOriginals.removeAll { $0.id == item.id }
+        } catch { self.error = error.localizedDescription }
+    }
+
     private func send() async {
         guard !sending, !importing, !recipients.isEmpty else { return }
         sending = true
         defer { sending = false }
         error = nil
         do {
-            try await OAService.sendMail(to: recipients, subject: subject, body: bodyText, files: files)
-            dismiss()
+            receipt = try await OAService.sendMail(to: recipients, subject: subject, body: bodyText, files: files)
+            mailbox.didChangeMail()
         } catch {
-            self.error = error.localizedDescription
+            self.error = error.localizedDescription + "。请先核对发件箱再决定是否重发。"
         }
     }
 }
@@ -398,67 +486,5 @@ struct DiaryView: View {
         error = nil
         do { items = try await OAService.diary(others: others) } catch { self.error = error.localizedDescription }
         loading = false
-    }
-}
-
-// MARK: - 邮件联系人 / 邮件组
-enum MailContactKind: Equatable { case contact, group }
-
-struct MailContactListView: View {
-    let kind: MailContactKind
-    @State private var items: [ContactItem] = []
-    @State private var loading = true
-    @State private var error: String?
-    @State private var keyword = ""
-
-    private var filtered: [ContactItem] {
-        let k = keyword.trimmingCharacters(in: .whitespaces)
-        guard !k.isEmpty else { return items }
-        return items.filter { $0.name.contains(k) || $0.account.contains(k) }
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(OATheme.subText)
-                TextField("姓名(或帐号)", text: $keyword)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled(true)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 44)
-            .background(Color.white)
-
-            Group {
-                if loading {
-                    ProgressView("加载中…").frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if let error {
-                    EmptyHint(text: error)
-                } else if filtered.isEmpty {
-                    EmptyHint(text: "没有相关数据")
-                } else {
-                    List(filtered) { c in
-                        HStack(spacing: 12) {
-                            Image(systemName: "person.crop.circle.fill")
-                                .font(.system(size: 28))
-                                .foregroundStyle(OATheme.blue)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(c.name).font(.system(size: 16))
-                                Text(c.account).font(.caption).foregroundStyle(OATheme.subText)
-                            }
-                            Spacer()
-                        }
-                    }
-                    .listStyle(.plain)
-                }
-            }
-            .background(OATheme.pageBG)
-        }
-        .navigationTitle(kind == .contact ? "联系人" : "邮件组")
-        .navigationBarTitleDisplayMode(.inline)
-        .task {
-            do { items = try await OAService.mailContacts() } catch { self.error = error.localizedDescription }
-            loading = false
-        }
     }
 }
